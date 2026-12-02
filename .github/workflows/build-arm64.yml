@@ -1,0 +1,81 @@
+name: Build WeChat DevTools (Linux arm64)
+
+# 在没有 ARM 机器的情况下，用 GitHub 的 arm64 runner 云端构建，
+# 跑完在页面底部下载 artifact，再拷到内网 aarch64 机器。
+#
+# 前置：
+#   1. 把 build-arm64-package.sh 和本文件放进同一个仓库（fork 自己的即可）
+#   2. 仓库 Settings -> Actions -> General 允许运行 workflow
+#   3. 到 Actions 页面选 “Build WeChat DevTools (Linux arm64)” -> Run workflow
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: 上游分支或提交（留空则用 msojocs 的 electron 分支最新）
+        required: false
+        default: ''
+      electron_mirror:
+        description: Electron 改走 npmmirror（GitHub runner 上一般不需要）
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    # GitHub 公共仓库可用的 arm64 托管 runner
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 150
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 确认 runner 架构与资源
+        run: |
+          uname -m
+          nproc
+          df -h /
+          if [ "$(uname -m)" != "aarch64" ]; then
+            echo "::error::当前 runner 不是 arm64，检查 runs-on 标签"; exit 1
+          fi
+
+      - name: 安装 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 清理磁盘并安装构建依赖
+        run: |
+          echo "构建前："; df -h /
+          sudo rm -rf /usr/share/dotnet /usr/lib/android-sdk /opt/ghc /usr/local/lib/android || true
+          echo "清理后："; df -h /
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential python3 pkg-config libkrb5-dev libssh2-1-dev \
+            libx11-dev libxkbfile-dev unzip wget xz-utils p7zip-full file
+
+      - name: 构建并打包
+        env:
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          ELECTRON_MIRROR: ${{ inputs.electron_mirror }}
+        run: |
+          ARGS=(--out dist)
+          if [ -n "$UPSTREAM_REF" ]; then ARGS+=(--ref "$UPSTREAM_REF"); fi
+          if [ "$ELECTRON_MIRROR" = "true" ]; then ARGS+=(--mirror); fi
+          bash build-arm64-package.sh "${ARGS[@]}"
+
+      - name: 汇总产物信息
+        run: |
+          ls -lh dist/
+          cat dist/*.sha256
+
+      - name: 上传 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wechat-devtools-arm64
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          retention-days: 14
+          compression-level: 0   # tar.gz 已压缩，避免二次压缩浪费时间
+          if-no-files-found: error
