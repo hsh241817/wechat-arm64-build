@@ -59,7 +59,7 @@ jobs:
           UPSTREAM_REF: ${{ inputs.upstream_ref }}
           ELECTRON_MIRROR: ${{ inputs.electron_mirror }}
         run: |
-          ARGS=(--out dist)
+          ARGS=(--out "$PWD/dist")
           if [ -n "$UPSTREAM_REF" ]; then ARGS+=(--ref "$UPSTREAM_REF"); fi
           if [ "$ELECTRON_MIRROR" = "true" ]; then ARGS+=(--mirror); fi
           bash build-arm64-package.sh "${ARGS[@]}"
