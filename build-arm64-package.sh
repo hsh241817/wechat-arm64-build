@@ -61,6 +61,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# --out 允许传相对路径，但下面会 cd 进源码目录，打包时相对路径就会指错地方
+# （表现为 tar: dist/xxx.tar.gz: Cannot open: No such file or directory），先固化为绝对路径
+case "$OUT_DIR" in
+  /*) ;;
+  *)  OUT_DIR="$(pwd)/${OUT_DIR#./}" ;;
+esac
+
 # ---------------- 环境检查 ----------------
 ARCH="$(uname -m)"
 case "$ARCH" in
@@ -298,6 +305,7 @@ if command -v file >/dev/null 2>&1; then
 fi
 
 log "压缩打包 ..."
+mkdir -p "$OUT_DIR" || die "无法创建产物目录 ${OUT_DIR}"
 TARBALL="${OUT_DIR}/${PKG_NAME}_aarch64_linux.tar.gz"
 rm -f "$TARBALL" "${TARBALL}.sha256"
 tar -czf "$TARBALL" -C "$STAGE_ROOT" "$PKG_NAME"
